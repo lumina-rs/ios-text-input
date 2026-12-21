@@ -7,7 +7,7 @@ DEPLOY_TARGET="17.0"
 TARGET_TRIPLE="arm64-apple-ios${DEPLOY_TARGET}-simulator"
 APP_DIR="${HARNESS_DIR}/build/IosTextInputHarness.app"
 BUNDLE_ID="dev.iostextinput.harness"
-SIM_NAME="${IOS_SIM_DEVICE:-iPhone 18 Pro}"
+SIM_NAME="${IOS_SIM_DEVICE:-}"
 OUT_LOG="${HARNESS_DIR}/build/stdout.log"
 ERR_LOG="${HARNESS_DIR}/build/stderr.log"
 
@@ -47,21 +47,33 @@ STARTED_SIM=0
 if [[ -z "${UDID}" ]]; then
     UDID="$(xcrun simctl list devices available -j | python3 -c "
 import json, sys
-name = sys.argv[1]
+preferred = sys.argv[1]
 data = json.load(sys.stdin)
+fallback = None
 for runtime, devs in sorted(data.get('devices', {}).items(), reverse=True):
     if 'iOS' not in runtime:
         continue
     for d in devs:
-        if d.get('isAvailable') and d.get('name') == name:
+        if not d.get('isAvailable'):
+            continue
+        if preferred and d.get('name') == preferred:
             print(d['udid'])
             sys.exit(0)
+        if fallback is None and d.get('name', '').startswith('iPhone'):
+            fallback = d['udid']
+if not preferred and fallback:
+    print(fallback)
+    sys.exit(0)
 " "${SIM_NAME}")"
     if [[ -z "${UDID}" ]]; then
-        echo "No available iOS Simulator named '${SIM_NAME}'" >&2
+        if [[ -n "${SIM_NAME}" ]]; then
+            echo "No available iOS Simulator named '${SIM_NAME}'" >&2
+        else
+            echo "No available iPhone iOS Simulator found" >&2
+        fi
         exit 1
     fi
-    echo "Booting ${SIM_NAME} (${UDID})..."
+    echo "Booting iOS Simulator (${UDID})..."
     xcrun simctl boot "${UDID}"
     xcrun simctl bootstatus "${UDID}" -b
     STARTED_SIM=1
@@ -92,7 +104,7 @@ APP_PID="$(echo "${LAUNCH_LINE}" | awk '{print $NF}')"
 SCREENSHOT_TAKEN=0
 for _ in $(seq 1 40); do
     if [[ -n "${HARNESS_SCREENSHOT:-}" && "${SCREENSHOT_TAKEN}" -eq 0 && -f "${OUT_LOG}" ]]; then
-        if rg -q "HARNESS_HITTEST_PASS" "${OUT_LOG}"; then
+        if grep -q "HARNESS_HITTEST_PASS" "${OUT_LOG}"; then
             sleep 0.7
             xcrun simctl io "${UDID}" screenshot "${HARNESS_SCREENSHOT}" || true
             SCREENSHOT_TAKEN=1
@@ -109,7 +121,7 @@ cat "${OUT_LOG}" 2>/dev/null || true
 echo "--- stderr ---"
 cat "${ERR_LOG}" 2>/dev/null || true
 
-if [[ -f "${OUT_LOG}" ]] && rg -q "HARNESS_ALL_PASS" "${OUT_LOG}"; then
+if [[ -f "${OUT_LOG}" ]] && grep -q "HARNESS_ALL_PASS" "${OUT_LOG}"; then
     echo "PASS: ios-text-input Simulator verification succeeded."
     exit 0
 else
