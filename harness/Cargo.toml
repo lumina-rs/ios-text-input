@@ -1,0 +1,14 @@
+[package]
+name = "ios-text-input-harness"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[workspace]
+
+[dependencies]
+ios-text-input = { path = ".." }
+raw-window-handle = "0.6"

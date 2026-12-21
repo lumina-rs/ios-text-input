@@ -1,0 +1,75 @@
+[package]
+name = "ios-text-input"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/lumina-rs/ios-text-input"
+readme = "README.md"
+description = "Soft-keyboard text input for self-rendered iOS apps: the editor side of UIKit's UITextInput protocol, exposed as an event-shaped Rust API."
+keywords = ["ios", "uikit", "ime", "keyboard", "text-input"]
+categories = ["os", "api-bindings"]
+exclude = [
+    ".cargo/",
+    ".github/",
+    "AGENTS.md",
+    "clippy.toml",
+    "docs/",
+    "harness/",
+]
+
+[package.metadata.docs.rs]
+default-target = "x86_64-unknown-linux-gnu"
+
+# Non-iOS targets (host tests, cross-platform IME translators) have zero
+# dependencies. On iOS, pure-Rust objc2 bindings implement the hidden UIView
+# conforming to UITextInput, UIKeyInput, and UITextInputTraits.
+[target.'cfg(target_os = "ios")'.dependencies]
+dispatch2 = "0.3"
+log = "0.4"
+objc2 = "0.6"
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSArray",
+    "NSAttributedString",
+    "NSDictionary",
+    "NSNotification",
+    "NSObjCRuntime",
+    "NSObject",
+    "NSRange",
+    "NSString",
+    "NSValue",
+] }
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "objc2-core-foundation",
+    "NSText",
+    "UIGeometry",
+    "UIResponder",
+    "UITextInput",
+    "UITextInputTraits",
+    "UIView",
+    "UIWindow",
+] }
+raw-window-handle = "0.6"
+
+[workspace]
+members = ["."]
+exclude = ["harness"]
+
+[lints.rust]
+# Every `unsafe` call is quarantined to the Objective-C/UIKit FFI boundary in
+# `src/ios/` behind local `#[allow(unsafe_code)]`; no `unsafe fn` is exported.
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"
