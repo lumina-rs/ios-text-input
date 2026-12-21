@@ -325,12 +325,28 @@ fn end_on_main(id: u64) {
     let Some(view) = view else {
         return;
     };
+    let host = view.superview();
     view.detach_keyboard_observers();
-    if view.isFirstResponder() {
+    let was_first_responder = view.isFirstResponder();
+    if was_first_responder {
         let resigned = view.resignFirstResponder();
         trace!("IosTextInputView.resignFirstResponder (end) -> {resigned}");
     }
     view.removeFromSuperview();
+    // If the host `UIView` itself conforms to `UIKeyInput` and returns `true`
+    // from `canBecomeFirstResponder` (notably `winit`'s `WinitView`), UIKit
+    // automatically promotes it along the responder chain when our subview
+    // resigns or detaches, leaving a fallback system keyboard stuck on screen.
+    // Resign the host view and call `endEditing(true)` on it whenever this
+    // session owned first responder so the keyboard dismisses cleanly without
+    // disturbing an external native responder that already took focus.
+    if was_first_responder && let Some(host) = &host {
+        if host.isFirstResponder() {
+            let resigned = host.resignFirstResponder();
+            trace!("host UIView.resignFirstResponder (end) -> {resigned}");
+        }
+        let _ = host.endEditing(true);
+    }
     trace!("IosTextInputView detached");
 }
 
