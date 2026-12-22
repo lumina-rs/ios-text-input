@@ -77,6 +77,10 @@ if not preferred and fallback:
     xcrun simctl boot "${UDID}"
     xcrun simctl bootstatus "${UDID}" -b
     STARTED_SIM=1
+else
+    # Ensure a pre-booted simulator (e.g. started in the background by CI) has
+    # finished booting before `simctl install`.
+    xcrun simctl bootstatus "${UDID}" -b
 fi
 
 cleanup() {

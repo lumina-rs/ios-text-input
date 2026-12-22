@@ -8,6 +8,12 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# Back-to-back pushes cancel the run they superseded so stacked runs don't
+# waste runner time testing superseded commits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   host-tests:
     runs-on: ubuntu-latest
@@ -16,12 +22,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - run: cargo fmt --check
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-      - run: cargo fmt --check
-      - run: cargo test
       - run: cargo lint
+      - run: cargo test
       - run: cargo doc --no-deps
         env:
           RUSTDOCFLAGS: "-D warnings"
@@ -34,17 +40,43 @@ jobs:
       IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     steps:
       - uses: actions/checkout@v4
+      # Kick off iOS Simulator boot immediately so its ~105s startup overlaps
+      # with Rust toolchain setup, clippy, check, and the Swift harness build.
+      - name: Pre-boot iOS Simulator in background
+        run: |
+          UDID="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          for runtime, devs in sorted(data.get("devices", {}).items(), reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for d in devs:
+                  if d.get("isAvailable") and d.get("name", "").startswith("iPhone"):
+                      print(d["udid"])
+                      sys.exit(0)
+          ')"
+          if [[ -n "$UDID" ]]; then
+            echo "Pre-booting iOS Simulator (${UDID})..."
+            echo "SIM_UDID=${UDID}" >> "$GITHUB_ENV"
+            xcrun simctl boot "$UDID" || true
+          fi
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
           targets: aarch64-apple-ios-sim,aarch64-apple-ios
       - uses: Swatinem/rust-cache@v2
         with:
+          workspaces: |
+            .
+            harness
           cache-on-failure: true
       - run: cargo clippy --target aarch64-apple-ios-sim --lib -- -D warnings
       - run: cargo check --target aarch64-apple-ios --lib
       - name: Run iOS Simulator harness
         run: ./harness/run_sim_test.sh
+      - name: Shut down pre-booted iOS Simulator
+        if: always() && env.SIM_UDID != ''
+        run: xcrun simctl shutdown "${SIM_UDID}" || true
 
   miri:
     runs-on: ubuntu-latest
