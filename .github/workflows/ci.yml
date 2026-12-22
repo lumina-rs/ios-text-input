@@ -35,7 +35,7 @@ jobs:
   # Compile and clippy the UIKit / objc2 FFI bridge on both simulator and
   # physical iOS targets, then run the Swift UIKit Simulator self-test harness.
   ios-check:
-    runs-on: macos-15
+    runs-on: macos-latest
     env:
       IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     steps:
